@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wazuh Correlation Dashboard</title>
+<meta name="claude:search" content="A simulated SIEM-style dashboard for a cross-agent attack correlation extension to Wazuh. Sign in, check sample alerts, review incidents, attack chains and evidence, and view agents, collection status and configuration.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fafbfd;--pn:#fff;--tx:#343741;--mu:#69707d;--ln:#d3dae6;--ac:#006bb4;--on:#fff;--crit:#bd271e;--high:#e7664c;--ok:#017d73;--hl:#f1f4fa;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141519;--pn:#1d1e24;--tx:#dfe5ef;--mu:#98a2b3;--ln:#343741;--ac:#36a2ef;--on:#141519;--crit:#f86b63;--high:#ff8f75;--ok:#7dded8;--hl:#25262e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141519;--pn:#1d1e24;--tx:#dfe5ef;--mu:#98a2b3;--ln:#343741;--ac:#36a2ef;--on:#141519;--crit:#f86b63;--high:#ff8f75;--ok:#7dded8;--hl:#25262e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.5 Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+header{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--pn);border-bottom:1px solid var(--ln);padding:8px 16px}
+header b{font-size:15px}.sp{flex:1}.mu{color:var(--mu)}
+.wrap{display:flex;align-items:flex-start}nav{width:190px;padding:14px 8px;flex:none}
+nav a{display:block;padding:5px 10px;color:var(--tx);text-decoration:none}nav a.on{color:var(--ac);font-weight:600;border-left:2px solid var(--ac)}
+nav h4{margin:10px 10px 4px;font-size:12px}
+main{flex:1;min-width:0;padding:14px 16px}
+@media(max-width:760px){.wrap{display:block}nav{width:auto;display:flex;flex-wrap:wrap}nav h4{display:none}}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:14px;margin-bottom:12px}
+h2{font-size:14px;margin:0 0 10px;font-weight:600}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.col{flex:1;min-width:230px}
+.stat{flex:1;min-width:130px;text-align:center}.stat b{display:block;font-size:30px;font-weight:500}
+.crit{color:var(--crit)}.high{color:var(--high)}.ok{color:var(--ok)}.blue{color:var(--ac)}
+input,select,button{font:inherit;color:var(--tx);background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:6px 10px}
+button{cursor:pointer}button.p{background:var(--ac);border-color:var(--ac);color:var(--on);font-weight:500}button:disabled{opacity:.5;cursor:default}
+.tabs{border-bottom:1px solid var(--ln);margin-bottom:12px}.tabs button{border:0;border-radius:0;background:none}.tabs button.on{color:var(--ac);box-shadow:inset 0 -2px var(--ac)}
+.sc{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--ln)}th{font-weight:600;cursor:pointer}tbody tr{cursor:pointer}tbody tr:hover{background:var(--hl)}
+.fly{position:fixed;top:0;bottom:0;right:0;width:min(620px,100%);background:var(--pn);border-left:1px solid var(--ln);box-shadow:-8px 0 24px #0003;overflow:auto;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));z-index:5}
+pre{background:var(--hl);padding:10px;overflow:auto;font-size:12px}
+.msg{border-left:3px solid var(--ac);background:var(--hl);padding:8px 12px;margin-bottom:12px}.msg.bad{border-color:var(--crit)}
+.login{max-width:320px;margin:12vh auto}.login>*{width:100%;margin-bottom:10px}
+</style></head><body><div id="root">Loading…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+document.documentElement.dataset.theme="light";
+const h=React.createElement,{useState,useEffect}=React;
+const d=(c,...k)=>h("div",{className:c},...k), panel=(t,...k)=>d("pn",t&&h("h2",null,t),...k);
+/* ---- simulated data ---- */
+const RAW=[[5,"proxy-agent",1,"Suspicious file upload request",7,"POST /upload.php from 192.168.56.20","Web shell upload"],
+[9,"backend-agent",2,"New .php file in upload folder",10,"/var/www/uploads/cmd.php added","Web shell upload"],
+[21,"backend-agent",3,"Web server spawned a shell",12,"www-data: /bin/sh -c id","Web shell upload"],
+[310,"proxy-agent",1,"SQL injection pattern in request",7,"GET /item?id=1' OR '1'='1","SQL injection"],
+[314,"backend-agent",2,"Application database error",5,"Syntax error in SQL statement","SQL injection"],
+[341,"db-agent",3,"Unusual bulk read of users table",11,"SELECT * FROM users","SQL injection"],
+[900,"proxy-agent",1,"Command injection pattern in request",9,"GET /ping?host=127.0.0.1;whoami","Command injection"],
+[975,"backend-agent",2,"Unexpected outbound connection",10,"to 192.168.56.20:4444","Command injection"],
+[600,"backend-agent",0,"Scheduled log rotation",3,"/var/log/app.log.1 created"],
+[1400,"proxy-agent",0,"Page not found",3,"GET /old-page returned 404"],
+[1900,"db-agent",0,"Nightly backup started",3,"backup.sh executed"],
+[2500,"backend-agent",0,"User session opened",3,"cron session"],
+[3100,"proxy-agent",0,"Service restarted",3,"nginx reload"]];
+const clock=s=>`${String(10+Math.floor(s/3600)).padStart(2,"0")}:${String(Math.floor(s/60)%60).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+const ALERTS=RAW.map((r,i)=>({id:"17984"+(81001+i),t:r[0],agent:r[1],stage:r[2],rule:r[3],level:r[4],detail:r[5],name:r[6]})).sort((a,b)=>a.t-b.t);
+const AGENTS=[["001","proxy-agent","Reverse proxy","192.168.56.11"],["002","backend-agent","Web backend","192.168.56.12"],["003","db-agent","Database","192.168.56.13"]];
+const DEF={win:60,th:.6,time:.2,topo:.5,seq:.3,links:"proxy-agent>backend-agent\nbackend-agent>db-agent"};
+function correlate(c){
+  const L=c.links.split("\n").map(x=>x.trim());
+  let G=[];
+  ALERTS.forEach((a,i)=>ALERTS.slice(i+1).forEach(b=>{
+    const gap=b.t-a.t; if(a.agent===b.agent||gap>c.win)return;
+    const topo=L.includes(a.agent+">"+b.agent)?c.topo:0,seq=a.stage&&b.stage>a.stage?c.seq:0,score=+(c.time+topo+seq).toFixed(2);
+    if(score<c.th)return;
+    let g={ids:new Set([a.id,b.id]),best:{a,b,gap,topo,seq,score}};
+    G=G.filter(o=>{if(![...o.ids].some(x=>g.ids.has(x)))return true;o.ids.forEach(x=>g.ids.add(x));if(o.best.score>g.best.score)g.best=o.best;return false});G.push(g);
+  }));
+  return G.map(g=>{const list=ALERTS.filter(x=>g.ids.has(x.id)),top=Math.max(...list.map(x=>x.level));
+    return{list,best:g.best,score:g.best.score,name:list[0].name||"Related activity",sev:top>=12?"Critical":"High",agents:[...new Set(list.map(x=>x.agent))],cfg:c}})
+   .sort((p,q)=>p.list[0].t-q.list[0].t).map((g,i)=>({...g,id:"INC-2026-"+String(i+1).padStart(4,"0")}));
+}
+const json=a=>h("pre",null,JSON.stringify({id:a.id,timestamp:"2026-12-28T"+clock(a.t)+"+05:00",agent:{name:a.agent},rule:{level:a.level,description:a.rule},full_log:a.detail,"data.srcip":a.agent==="proxy-agent"?"192.168.56.20":"unknown"},null,2));
+function Table({cols,rows,open}){
+  const [s,setS]=useState([0,1]);
+  const sorted=[...rows].sort((a,b)=>(a.v[s[0]]>b.v[s[0]]?1:a.v[s[0]]<b.v[s[0]]?-1:0)*s[1]);
+  return d("sc",h("table",null,h("thead",null,h("tr",null,cols.map((c,i)=>h("th",{key:c,onClick:()=>setS([i,s[0]===i?-s[1]:1])},c+(s[0]===i?(s[1]>0?" ↑":" ↓"):""))))),
+    h("tbody",null,sorted.map(r=>h("tr",{key:r.k,tabIndex:0,onClick:()=>open&&open(r.o),onKeyDown:e=>e.key==="Enter"&&open&&open(r.o)},r.v.map((v,i)=>h("td",{key:i,className:v==="Critical"?"crit":v==="High"?"high":""},v)))))),
+    !rows.length&&d("mu","No results match. Change the search or filters."));
+}
+const incRows=list=>list.map(i=>({k:i.id,o:i,v:[clock(i.list[0].t),i.id,i.name,i.sev,i.agents.join(" → "),i.list.length,i.score.toFixed(2)]}));
+const ICOLS=["First seen","Incident","Description","Severity","Agents","Alerts","Score"];
+function Bars({data}){const m=Math.max(...data.map(x=>x[1]),1);return h("div",null,data.map(([n,v])=>h("div",{key:n,className:"row",style:{marginBottom:6,flexWrap:"nowrap"}},h("span",{style:{width:110}},n),h("span",{style:{flex:1}},h("span",{style:{display:"block",height:14,width:v/m*100+"%",background:"var(--ac)"}})),h("span",null,v))))}
+function Donut({inc}){
+  const c=inc.filter(i=>i.sev==="Critical").length,n=inc.length||1,len=251;
+  return d("row",h("svg",{width:110,height:110,viewBox:"0 0 110 110",role:"img","aria-label":"Severity"},
+    h("circle",{cx:55,cy:55,r:40,fill:"none",stroke:inc.length?"var(--high)":"var(--ln)",strokeWidth:18}),
+    h("circle",{cx:55,cy:55,r:40,fill:"none",stroke:"var(--crit)",strokeWidth:18,strokeDasharray:`${c/n*len} ${len}`,transform:"rotate(-90 55 55)"})),
+    h("div",null,d("crit","● Critical: "+c),d("high","● High: "+(inc.length-c))));
+}
+function Flyout({item,close}){
+  const inc=item.list?item:null,[tab,setTab]=useState("Summary");
+  if(!inc)return d("fly",h("button",{onClick:close},"Close"),h("h2",null,"Alert "+item.id),d("mu","Original alert · read-only"),json(item));
+  const b=inc.best,c=inc.cfg,s=inc.list[0].t;
+  return d("fly",d("row",h("h2",{className:"col"},inc.id+" · "+inc.name),h("button",{onClick:close},"Close")),
+    d("tabs",["Summary","Attack chain","Evidence","JSON"].map(t=>h("button",{key:t,className:tab===t?"on":"",onClick:()=>setTab(t)},t))),
+    tab==="Summary"?h("div",null,
+      h("p",null,h("b",{className:inc.sev==="Critical"?"crit":"high"},inc.sev)," · score "+inc.score.toFixed(2)+" · "+inc.agents.join(", ")),
+      panel("Why these alerts were grouped",h("ul",null,h("li",null,`Time: ${b.gap} s apart, inside the ${c.win} s window (+${c.time})`),h("li",null,b.topo?`Topology: ${b.a.agent} forwards to ${b.b.agent} (+${b.topo})`:"Topology: no direct link"),h("li",null,b.seq?`Sequence: attack stages occur in order (+${b.seq})`:"Sequence: no ordered pattern"),h("li",null,"No shared identifying field was required"))),
+      panel("Configuration used",d(null,`Window ${c.win} s · threshold ${c.th} · weights ${c.time}/${c.topo}/${c.seq}`)),
+      panel("Publishing",d("ok","✓ Saved to database and indexed in Wazuh"),d("mu","Related-event candidate. An analyst should confirm it.")))
+    :tab==="Attack chain"?h("div",null,inc.list.map((a,n)=>d("pn",h("b",null,`${n+1}. ${a.rule}`),d("mu",`${clock(a.t)} (+${a.t-s} s) · ${a.agent} · level ${a.level}`),d(null,a.detail))))
+    :tab==="Evidence"?h("div",null,d("msg","Original alerts are read-only."),inc.list.map(a=>h("details",{key:a.id},h("summary",null,clock(a.t)+" · "+a.agent+" · "+a.rule),json(a))))
+    :h("pre",null,JSON.stringify({incident_id:inc.id,score:inc.score,agents:inc.agents,alert_ids:inc.list.map(a=>a.id)},null,2)));
+}
+function Config({cfg,save,admin}){
+  const [f,setF]=useState(cfg),[msg,setMsg]=useState(null);
+  const field=(k,l,p)=>h("p",null,h("label",null,d(null,l),h(k==="links"?"textarea":"input",{disabled:!admin,value:f[k],...p,onChange:e=>setF({...f,[k]:e.target.value})})));
+  const apply=()=>{const n={...f,win:+f.win,th:+f.th,time:+f.time,topo:+f.topo,seq:+f.seq},names=AGENTS.map(a=>a[1]);
+    const bad=!(n.win>=10&&n.win<=600)?"Time window must be between 10 and 600 seconds.":!(n.th>0&&n.th<=1)?"Threshold must be above 0 and at most 1.":[n.time,n.topo,n.seq].some(x=>!(x>=0))||Math.abs(n.time+n.topo+n.seq-1)>.001?"Weights must be positive and add up to 1.":n.links.split("\n").some(l=>l.trim()&&!l.trim().split(">").every(x=>names.includes(x)))?"Topology uses an unknown agent name.":null;
+    if(bad)return setMsg([1,bad]);save(n);setMsg([0,"Saved. New incidents use these values."]);};
+  return panel("Correlation settings",!admin&&d("msg","Read-only. Sign in as System Administrator to edit."),msg&&d("msg"+(msg[0]?" bad":""),msg[1]),
+    field("win","Time window (seconds)",{type:"number"}),field("th","Score threshold",{type:"number",step:.05}),d("row",field("time","Time weight",{type:"number",step:.1}),field("topo","Context weight",{type:"number",step:.1}),field("seq","Sequence weight",{type:"number",step:.1})),
+    field("links","Network topology (one link per line)",{rows:3,cols:34,style:{font:"inherit",background:"var(--pn)",color:"var(--tx)"}}),
+    h("button",{className:"p",disabled:!admin,onClick:apply},"Save changes")," ",h("button",{disabled:!admin,onClick:()=>{setF(DEF);save(DEF)}},"Restore defaults"));
+}
+const PAGES=["overview","incidents","events","agents","collection","configuration"];
+const LABEL={overview:"Overview",incidents:"Incidents",events:"Events",agents:"Agents and topology",collection:"Collection status",configuration:"Configuration"};
+function App(){
+  const fromHash=()=>PAGES.includes(location.hash.slice(1))?location.hash.slice(1):"overview";
+  const [user,setUser]=useState(null),[role,setRole]=useState("Security Analyst"),[pw,setPw]=useState(""),[page,setPage]=useState(fromHash),[cfg,setCfg]=useState(DEF),[state,setState]=useState(0),[down,setDown]=useState(false),[open,setOpen]=useState(null),[q,setQ]=useState(""),[agent,setAgent]=useState(""),[min,setMin]=useState(0);
+  useEffect(()=>{const f=()=>{setPage(fromHash());setOpen(null)};addEventListener("hashchange",f);return()=>removeEventListener("hashchange",f)},[]);
+  useEffect(()=>{if(state===1){const t=setTimeout(()=>setState(down?3:2),1200);return()=>clearTimeout(t)}},[state]);
+  if(!user)return d("pn login",h("h2",null,"Correlation extension for Wazuh"),h("select",{value:role,onChange:e=>setRole(e.target.value),"aria-label":"Role"},h("option",null,"Security Analyst"),h("option",null,"System Administrator")),
+    h("input",{type:"password",placeholder:"Password (demo: any value)",value:pw,onChange:e=>setPw(e.target.value)}),h("button",{className:"p",disabled:!pw,onClick:()=>setUser(role)},"Log in"),d("mu","Demonstration with simulated data"));
+  const ready=state===2,inc=ready?correlate(cfg):[],alerts=ready?ALERTS:[];
+  const hit=t=>t.toLowerCase().includes(q.toLowerCase());
+  const fInc=inc.filter(i=>(!agent||i.agents.includes(agent))&&i.score>=min&&hit(i.id+i.name+i.agents));
+  const fAl=alerts.filter(a=>(!agent||a.agent===agent)&&hit(a.rule+a.detail+a.agent));
+  const linked=a=>(inc.find(i=>i.list.includes(a))||{}).id||"Not linked";
+  const filters=d("pn row",h("input",{className:"col",placeholder:"Search",value:q,onChange:e=>setQ(e.target.value),"aria-label":"Search"}),
+    h("select",{value:agent,onChange:e=>setAgent(e.target.value),"aria-label":"Agent"},h("option",{value:""},"All agents"),AGENTS.map(a=>h("option",{key:a[1]},a[1]))),
+    page==="incidents"&&h("select",{value:min,onChange:e=>setMin(+e.target.value),"aria-label":"Minimum score"},[0,.7,.9].map(v=>h("option",{key:v,value:v},v?"Score ≥ "+v:"Any score"))),h("span",{className:"mu"},"Last 24 hours"));
+  const body={
+    overview:()=>h("div",null,d("pn row",[["Incidents",inc.length,"blue"],["Critical",inc.filter(i=>i.sev==="Critical").length,"crit"],["High",inc.filter(i=>i.sev==="High").length,"high"],["Alerts analyzed",alerts.length,"ok"]].map(([l,v,c])=>h("div",{key:l,className:"stat"},l,h("b",{className:c},v)))),
+      d("row",d("col",panel("Incidents by severity",h(Donut,{inc}))),d("col",panel("Alerts by agent",h(Bars,{data:AGENTS.map(a=>[a[1],alerts.filter(x=>x.agent===a[1]).length])})))),
+      panel("Alerts over time",h(Bars,{data:[0,1,2,3,4,5].map(i=>[clock(i*600).slice(0,5),alerts.filter(a=>Math.floor(a.t/600)===i).length])})),
+      panel("Recent incidents",h(Table,{cols:ICOLS,rows:incRows(inc),open:setOpen}))),
+    incidents:()=>h("div",null,filters,panel(fInc.length+" incidents",h(Table,{cols:ICOLS,rows:incRows(fInc),open:setOpen}))),
+    events:()=>h("div",null,filters,panel(fAl.length+" alerts",h(Table,{cols:["Time","Agent","Rule description","Level","Incident"],rows:fAl.map(a=>({k:a.id,o:a,v:[clock(a.t),a.agent,a.rule,a.level,linked(a)]})),open:setOpen}))),
+    agents:()=>h("div",null,panel("Monitored agents",h(Table,{cols:["ID","Name","Role","IP address","Status"],rows:AGENTS.map(a=>({k:a[0],v:[...a,"● Active"]}))})),
+      panel("Network topology",d("row",cfg.links.split("\n").filter(Boolean).map(l=>h("div",{key:l,className:"pn"},l.replace(">"," → ")))))),
+    collection:()=>h("div",null,panel("Alert retrieval",h(Table,{cols:["Item","Value"],rows:[["Source","Wazuh Indexer (simulated)"],["Collection interval","30 seconds"],["Late-alert overlap","60 seconds"],["Last checkpoint",ready?"2026-12-28 10:51:40":"Not run yet"],["Alerts retrieved",ready?ALERTS.length+2:0],["Duplicates removed",ready?1:0],["Own incident alerts excluded",ready?1:0],["Time format","Converted to UTC for storage"]].map((r,i)=>({k:i,v:r}))})),
+      panel("Publishing to Wazuh",h(Table,{cols:["Incident","Database","Wazuh index","Attempts"],rows:inc.map(i=>({k:i.id,v:[i.id,"Saved","Indexed","1 of 5"]}))})),
+      panel("Failure test",h("label",null,h("input",{type:"checkbox",checked:down,onChange:e=>setDown(e.target.checked)})," Simulate Indexer outage on the next check"))),
+    configuration:()=>h(Config,{cfg,save:setCfg,admin:user==="System Administrator"})};
+  return h("div",null,h("header",null,h("b",null,"☰  Correlation"),h("span",{className:"mu"},"Modules / "+LABEL[page]),d("sp"),h("span",{className:"mu"},"Simulated data"),
+      h("button",{onClick:()=>{const r=document.documentElement.dataset;r.theme=r.theme==="dark"?"light":"dark"}},"Theme"),h("span",null,user),h("button",{onClick:()=>{setUser(null);setPw("")}},"Log out")),
+    d("wrap",h("nav",null,h("h4",null,"Threat correlation"),PAGES.slice(0,3).map(p=>h("a",{key:p,href:"#"+p,className:page===p?"on":""},LABEL[p])),h("h4",null,"Management"),PAGES.slice(3).map(p=>h("a",{key:p,href:"#"+p,className:page===p?"on":""},LABEL[p]))),
+      h("main",null,d("row",h("h2",{className:"col",style:{fontSize:18}},LABEL[page]),h("button",{className:"p",disabled:state===1,onClick:()=>setState(1)},state===1?"Fetching and correlating…":"Check for new alerts")),
+        state===3&&d("msg bad","Cannot reach the Wazuh Indexer. The checkpoint was kept and the system will retry in 30 seconds. Turn off the outage test, then check again."),
+        state===0&&d("msg","No data yet. Select Check for new alerts."),body[page]())),
+    open&&h(Flyout,{key:open.id,item:open,close:()=>setOpen(null)}));
+}
+ReactDOM.createRoot(document.getElementById("root")).render(h(App));
+</script></body></html>
